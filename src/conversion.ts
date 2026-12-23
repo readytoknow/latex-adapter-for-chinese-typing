@@ -18,6 +18,7 @@ export type SuggestionKind =
 	| 'math-open'
 	| 'math-close'
 	| 'escaped-symbol'
+	| 'bracket-pair'
 	| 'punctuation';
 
 export interface Suggestion {
@@ -49,8 +50,6 @@ export const OPTIONAL_PUNCTUATION_ALIASES: Readonly<Record<string, string>> = {
 	'？': '?',
 	'（': '(',
 	'）': ')',
-	'【': '[',
-	'】': ']',
 	'“': '"',
 	'”': '"',
 	'‘': "'",
@@ -58,6 +57,18 @@ export const OPTIONAL_PUNCTUATION_ALIASES: Readonly<Record<string, string>> = {
 	'－': '-',
 	'～': '~',
 };
+
+/**
+ * Chinese bracket pairs converted as a unit. A pair can be typed next to the
+ * cursor, or an IME can insert the closing bracket and leave the cursor
+ * between the two characters. An unmatched or isolated bracket stays untouched.
+ */
+export const BRACKET_PAIR_ALIASES = [
+	{ opening: '【', closing: '】', insertText: '[]' },
+	{ opening: '［', closing: '］', insertText: '[]' },
+	{ opening: '｛', closing: '｝', insertText: '{}' },
+	{ opening: '「', closing: '」', insertText: '{}' },
+] as const;
 
 /**
  * Symbols that are special after a backslash. The key is what the user types
@@ -258,6 +269,11 @@ export function getSuggestions(
 		}
 	}
 
+	const bracketPair = bracketPairAtCursor(text, offset) ?? trailingBracketPair(text, offset);
+	if (bracketPair !== null) {
+		return [bracketPair];
+	}
+
 	if (nextCharacter === undefined || !backslashAliases.has(nextCharacter)) {
 		const lastCharacter = offset > 0 ? text[offset - 1] : undefined;
 		if (lastCharacter !== undefined && !backslashAliases.has(lastCharacter) && !dollarAliases.has(lastCharacter)) {
@@ -285,6 +301,55 @@ function matchingClosingDelimiter(trailingDollars: number): MathDelimiter | null
 		return '$$';
 	}
 	return null;
+}
+
+function findBracketPair(opening: string, closing: string) {
+	const pair = BRACKET_PAIR_ALIASES.find(
+		(candidate) => candidate.opening === opening && candidate.closing === closing,
+	);
+	if (pair === undefined) {
+		return null;
+	}
+	return pair;
+}
+
+/**
+ * Handles IMEs that enter the right bracket themselves and leave the cursor
+ * in the middle: `「|」`. The completion range spans both brackets even though
+ * the ghost text is inserted at the cursor.
+ */
+function bracketPairAtCursor(text: string, offset: number): Suggestion | null {
+	if (offset === 0 || offset >= text.length) {
+		return null;
+	}
+	const pair = findBracketPair(text[offset - 1], text[offset]);
+	if (pair === null) {
+		return null;
+	}
+	return {
+		start: offset - 1,
+		end: offset + 1,
+		insertText: pair.insertText,
+		cursorOffset: pair.insertText.length / 2,
+		kind: 'bracket-pair',
+	};
+}
+
+function trailingBracketPair(text: string, offset: number): Suggestion | null {
+	if (offset < 2) {
+		return null;
+	}
+	const pair = findBracketPair(text[offset - 2], text[offset - 1]);
+	if (pair === null) {
+		return null;
+	}
+	return {
+		start: offset - 2,
+		end: offset,
+		insertText: pair.insertText,
+		cursorOffset: pair.insertText.length / 2,
+		kind: 'bracket-pair',
+	};
 }
 
 /** Applies one suggestion, useful for unit tests and diagnostics. */

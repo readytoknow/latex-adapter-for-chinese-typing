@@ -4,10 +4,12 @@ import type { AdapterOptions, Suggestion } from './conversion';
 import { getSuggestions } from './conversion';
 
 export const CONFIGURATION_SECTION = 'latexChineseTyping';
+export const INLINE_SUGGESTION_ACTIVE_CONTEXT = 'latexChineseTyping.inlineSuggestionActive';
 
 const DEFAULT_BACKSLASH_ALIASES = ['、'];
 const DEFAULT_DOLLAR_ALIASES = ['￥'];
 const DEFAULT_LANGUAGE_IDS = ['latex'];
+const SUGGESTION_RESTORE_WINDOW_MS = 5_000;
 
 function stringArray(value: unknown, fallback: readonly string[]): readonly string[] {
 	if (!Array.isArray(value)) {
@@ -52,6 +54,7 @@ export function getAdapterOptions(document: vscode.TextDocument): AdapterOptions
 function toCommand(
 	document: vscode.TextDocument,
 	original: string,
+	originalPrefixLength: number,
 	suggestion: Suggestion,
 ): vscode.Command {
 	return {
@@ -62,6 +65,7 @@ function toCommand(
 			documentVersion: document.version,
 			originalStart: suggestion.start,
 			originalText: original,
+			originalPrefixLength,
 			insertedText: suggestion.insertText,
 			cursorOffset: suggestion.cursorOffset,
 		}],
@@ -69,6 +73,29 @@ function toCommand(
 }
 
 export class LatexInlineCompletionProvider implements vscode.InlineCompletionItemProvider {
+	private suggestionActive = false;
+	private lastSuggestion: { uri: string; at: number } | undefined;
+
+	private setSuggestionActive(active: boolean): void {
+		if (this.suggestionActive === active) {
+			return;
+		}
+		this.suggestionActive = active;
+		void vscode.commands.executeCommand('setContext', INLINE_SUGGESTION_ACTIVE_CONTEXT, active);
+	}
+
+	/**
+	 * VS Code stops ghost text on some explicit cursor moves, for example when
+	 * an IME commits an auto-paired bracket and places the cursor inside it.
+	 * Only restore a suggestion that belonged to this document's latest call
+	 * and is still recent; this keeps ordinary cursor movement quiet.
+	 */
+	hasRecentSuggestion(document: vscode.TextDocument): boolean {
+		return this.suggestionActive
+			&& this.lastSuggestion?.uri === document.uri.toString()
+			&& Date.now() - this.lastSuggestion.at <= SUGGESTION_RESTORE_WINDOW_MS;
+	}
+
 	provideInlineCompletionItems(
 		document: vscode.TextDocument,
 		position: vscode.Position,
@@ -77,6 +104,8 @@ export class LatexInlineCompletionProvider implements vscode.InlineCompletionIte
 	): vscode.InlineCompletionItem[] {
 		const options = getAdapterOptions(document);
 		if (options === null) {
+			this.lastSuggestion = undefined;
+			this.setSuggestionActive(false);
 			return [];
 		}
 
@@ -94,6 +123,7 @@ export class LatexInlineCompletionProvider implements vscode.InlineCompletionIte
 				continue;
 			}
 			const original = text.slice(suggestion.start, suggestion.end);
+			const originalPrefixLength = document.offsetAt(position) - suggestion.start;
 			// VS Code rejects a replacement whose text does not start with the
 			// text already typed under the range, and its extension host does
 			// not forward InlineCompletionItem.filterText to the renderer.
@@ -103,11 +133,17 @@ export class LatexInlineCompletionProvider implements vscode.InlineCompletionIte
 			const item = new vscode.InlineCompletionItem(
 				suggestion.insertText,
 				new vscode.Range(position, position),
-				toCommand(document, original, suggestion),
+				toCommand(document, original, originalPrefixLength, suggestion),
 			);
 			items.push(item);
 		}
 
+		if (items.length > 0) {
+			this.lastSuggestion = { uri: document.uri.toString(), at: Date.now() };
+		} else {
+			this.lastSuggestion = undefined;
+		}
+		this.setSuggestionActive(items.length > 0);
 		return items;
 	}
 }

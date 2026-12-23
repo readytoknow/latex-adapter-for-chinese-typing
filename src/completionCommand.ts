@@ -8,6 +8,7 @@ export interface ApplyCompletionArguments {
 	readonly documentVersion: number;
 	readonly originalStart: number;
 	readonly originalText: string;
+	readonly originalPrefixLength: number;
 	readonly insertedText: string;
 	readonly cursorOffset: number;
 }
@@ -27,6 +28,10 @@ function parseArguments(value: unknown): ApplyCompletionArguments | null {
 		candidate.originalStart < 0 ||
 		typeof candidate.originalText !== 'string' ||
 		candidate.originalText.length === 0 ||
+		typeof candidate.originalPrefixLength !== 'number' ||
+		!Number.isInteger(candidate.originalPrefixLength) ||
+		candidate.originalPrefixLength < 0 ||
+		candidate.originalPrefixLength > candidate.originalText.length ||
 		typeof candidate.insertedText !== 'string' ||
 		candidate.insertedText.length === 0 ||
 		typeof candidate.cursorOffset !== 'number' ||
@@ -45,9 +50,11 @@ function parseArguments(value: unknown): ApplyCompletionArguments | null {
  * The preview is inserted at the cursor with an empty range, so the visible
  * ghost text is the real LaTeX text rather than the Chinese alias. The
  * built-in accept command inserts that text first and then invokes this
- * command. We delete the trigger immediately before it and place the cursor.
- * The arguments and surrounding text are verified again here so a stale or
- * unrelated invocation can never edit the document.
+ * command. We replace the trigger and the inserted text with the final text
+ * and place the cursor. The trigger can surround the cursor when an IME has
+ * already added the closing bracket. The arguments and surrounding text are
+ * verified again here so a stale or unrelated invocation can never edit the
+ * document.
  */
 export function registerCompletionFinalizer(): vscode.Disposable {
 	return vscode.commands.registerCommand(APPLY_COMPLETION_COMMAND, async (value: unknown): Promise<boolean> => {
@@ -56,8 +63,14 @@ export function registerCompletionFinalizer(): vscode.Disposable {
 			return false;
 		}
 
-		const insertedStart = arguments_.originalStart + arguments_.originalText.length;
+		const originalStart = arguments_.originalStart;
+		const originalEnd = originalStart + arguments_.originalText.length;
+		const insertedStart = originalStart + arguments_.originalPrefixLength;
 		const insertedEnd = insertedStart + arguments_.insertedText.length;
+		const blockEnd = originalEnd + arguments_.insertedText.length;
+		const expectedText = arguments_.originalText.slice(0, arguments_.originalPrefixLength) +
+			arguments_.insertedText +
+			arguments_.originalText.slice(arguments_.originalPrefixLength);
 		const findInsertedText = (): vscode.TextEditor | undefined =>
 			vscode.window.visibleTextEditors.find((candidate) => {
 				const document = candidate.document;
@@ -70,8 +83,7 @@ export function registerCompletionFinalizer(): vscode.Disposable {
 				}
 				const text = document.getText();
 				return document.offsetAt(candidate.selection.active) === insertedEnd &&
-					text.slice(arguments_.originalStart, insertedStart) === arguments_.originalText &&
-					text.slice(insertedStart, insertedEnd) === arguments_.insertedText;
+					text.slice(originalStart, blockEnd) === expectedText;
 			});
 
 		// The workbench fires the post-accept command immediately after it
@@ -88,8 +100,8 @@ export function registerCompletionFinalizer(): vscode.Disposable {
 		}
 
 		const document = editor.document;
-		const start = document.positionAt(arguments_.originalStart);
-		const end = document.positionAt(insertedEnd);
+		const start = document.positionAt(originalStart);
+		const end = document.positionAt(blockEnd);
 		const range = new vscode.Range(start, end);
 		const applied = await editor.edit(
 			(builder) => builder.replace(range, arguments_.insertedText),
@@ -99,7 +111,7 @@ export function registerCompletionFinalizer(): vscode.Disposable {
 			return false;
 		}
 
-		const cursor = editor.document.positionAt(arguments_.originalStart + arguments_.cursorOffset);
+		const cursor = editor.document.positionAt(originalStart + arguments_.cursorOffset);
 		editor.selection = new vscode.Selection(cursor, cursor);
 		return true;
 	});

@@ -1,7 +1,7 @@
 {
   "name": "latex-adapter-for-chinese-typing",
   "displayName": "LaTeX 中文输入适配",
-  "description": "在中文输入法下输入 LaTeX：将顿号转换为反斜杠，提供命令补全，并补全美元符号定界符。",
+  "description": "在中文输入法下输入 LaTeX：将顿号转换为反斜杠，提供命令补全，并补全美元符号定界符与成对的中文括号。",
   "version": "0.0.1",
   "engines": {
     "vscode": "^1.125.0"
@@ -17,6 +17,13 @@
   ],
   "main": "./out/extension.js",
   "contributes": {
+    "keybindings": [
+      {
+        "command": "latexChineseTyping.acceptInlineSuggestion",
+        "key": "shift+tab",
+        "when": "editorTextFocus && inlineSuggestionVisible && latexChineseTyping.inlineSuggestionActive"
+      }
+    ],
     "configuration": {
       "title": "LaTeX 中文输入适配",
       "properties": {

@@ -309,6 +309,105 @@ suite('Document context', () => {
 	});
 });
 
+suite('Paired Chinese brackets', () => {
+	test('converts square bracket pairs and leaves the cursor between them', () => {
+		for (const [opening, closing] of [['【', '】'], ['［', '］']]) {
+			const text = `\\section${opening}${closing}`;
+			const suggestion = first(text);
+			assert.deepStrictEqual(suggestion, {
+				start: '\\section'.length,
+				end: text.length,
+				insertText: '[]',
+				cursorOffset: 1,
+				kind: 'bracket-pair',
+			});
+			const applied = applySuggestion(text, suggestion);
+			assert.strictEqual(applied.text, '\\section[]');
+			assert.strictEqual(applied.cursor, '\\section['.length);
+		}
+	});
+
+	test('converts curly brace pairs and leaves the cursor between them', () => {
+		for (const [opening, closing] of [['｛', '｝'], ['「', '」']]) {
+			const text = `中文${opening}${closing}`;
+			const suggestion = first(text);
+			assert.deepStrictEqual(suggestion, {
+				start: 2,
+				end: 4,
+				insertText: '{}',
+				cursorOffset: 1,
+				kind: 'bracket-pair',
+			});
+			const applied = applySuggestion(text, suggestion);
+			assert.strictEqual(applied.text, '中文{}');
+			assert.strictEqual(applied.cursor, 3);
+		}
+	});
+
+	test('converts an auto-paired closing bracket with the cursor between the pair', () => {
+		const cases: ReadonlyArray<readonly [string, string, string]> = [
+			['【', '】', '[]'],
+			['［', '］', '[]'],
+			['｛', '｝', '{}'],
+			['「', '」', '{}'],
+		];
+		for (const [opening, closing, insertText] of cases) {
+			const text = `\\section${opening}${closing}`;
+			const offset = `\\section${opening}`.length;
+			const suggestion = getSuggestions(text, offset)[0];
+			assert.deepStrictEqual(suggestion, {
+				start: '\\section'.length,
+				end: offset + 1,
+				insertText,
+				cursorOffset: 1,
+				kind: 'bracket-pair',
+			}, `Expected an auto-paired suggestion for ${opening}${closing}`);
+			const applied = applySuggestion(text, suggestion);
+			assert.strictEqual(applied.text, `\\section${insertText}`);
+			assert.strictEqual(applied.cursor, `\\section${insertText[0]}`.length);
+		}
+	});
+
+	test('requires a matched pair before or around the cursor', () => {
+		const unmatched = [
+			'【', '】', '［', '］', '｛', '｝', '「', '」',
+			'【｝', '【］', '｛】', '「】', '【标题】', '「标题」', '【】】',
+		];
+		for (const text of unmatched) {
+			assert.deepStrictEqual(suggest(text), [], `Expected no suggestion for ${JSON.stringify(text)}`);
+		}
+		assert.deepStrictEqual(getSuggestions('【】', 0), []);
+		assert.deepStrictEqual(getSuggestions('【标题】', 2), []);
+		assert.deepStrictEqual(getSuggestions('「标题」', 2), []);
+		assert.strictEqual(getSuggestions('【】', 1)[0]?.insertText, '[]');
+		assert.strictEqual(getSuggestions('「」', 1)[0]?.insertText, '{}');
+		assert.strictEqual(getSuggestions('【】后', 2)[0]?.insertText, '[]');
+	});
+
+	test('does not convert brackets in comments or verbatim environments', () => {
+		assert.deepStrictEqual(suggest('% 【】'), []);
+		assert.deepStrictEqual(getSuggestions('% 「」', '% 「'.length), []);
+		assert.deepStrictEqual(suggest('\\begin{verbatim}\n｛｝'), []);
+		assert.deepStrictEqual(getSuggestions('\\begin{verbatim}\n「」', '\\begin{verbatim}\n「'.length), []);
+		const verbatim = '\\begin{verbatim}\n【】\n\\end{verbatim}';
+		assert.deepStrictEqual(getSuggestions(verbatim, '\\begin{verbatim}\n【】'.length), []);
+	});
+
+	test('keeps explicit single-bracket mapping separate from paired input', () => {
+		const punctuation = options({ extraPunctuationAliases: { '】': ']', '｝': '}', '」': '}' } });
+		assert.strictEqual(first('【】', punctuation).kind, 'bracket-pair');
+		assert.strictEqual(first('｛｝', punctuation).kind, 'bracket-pair');
+		assert.strictEqual(getSuggestions('「」', 1, punctuation)[0]?.kind, 'bracket-pair');
+		assert.deepStrictEqual(first('中文】', punctuation), {
+			start: 2,
+			end: 3,
+			insertText: ']',
+			cursorOffset: 1,
+			kind: 'punctuation',
+		});
+	});
+});
+
 suite('Configuration and application', () => {
 	test('supports replacing both aliases with other single characters', () => {
 		const custom = options({ backslashAliases: ['／'], dollarAliases: ['¥'] });

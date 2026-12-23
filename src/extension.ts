@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { registerCompletionFinalizer } from './completionCommand';
 import { LatexInlineCompletionProvider } from './inlineCompletionProvider';
+import { registerInlineSuggestionShortcuts } from './inlineSuggestionShortcuts';
 
 export function activate(context: vscode.ExtensionContext) {
 	const provider = new LatexInlineCompletionProvider();
@@ -10,6 +11,7 @@ export function activate(context: vscode.ExtensionContext) {
 	// covers unsaved LaTeX scratch documents.
 	context.subscriptions.push(
 		registerCompletionFinalizer(),
+		...registerInlineSuggestionShortcuts(provider),
 		vscode.languages.registerInlineCompletionItemProvider({ scheme: '*' }, provider),
 	);
 }
