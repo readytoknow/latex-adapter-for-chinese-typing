@@ -1,0 +1,74 @@
+name: Publish extension
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-extension
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Verify tag matches package version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          node - <<'NODE'
+          const { readFileSync } = require('node:fs');
+          const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
+          const tag = process.env.RELEASE_TAG;
+          const expected = `v${version}`;
+          if (tag !== expected) {
+            console.error(`Release tag ${tag} does not match package.json version; expected ${expected}.`);
+            process.exit(1);
+          }
+          console.log(`Publishing version ${version} from tag ${tag}.`);
+          NODE
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run compile, lint, and extension tests
+        run: xvfb-run -a npm test -- --code-version 1.125.1
+
+  publish:
+    name: Publish to Visual Studio Marketplace
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Publish with Trusted Publishing
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc

@@ -4,6 +4,7 @@
   "description": "在中文输入法下输入 LaTeX：将顿号转换为反斜杠，提供命令补全，并补全美元符号定界符与成对的中文括号。",
   "license": "MIT",
   "author": "Ready To Know",
+  "publisher": "ReadyToKnow",
   "version": "0.1.0",
   "engines": {
     "vscode": "^1.125.0"

@@ -1,5 +1,8 @@
 .vscode/**
+.github/**
 .vscode-test/**
+.npm-cache/**
+out/test/**
 src/**
 .gitignore
 .yarnrc
