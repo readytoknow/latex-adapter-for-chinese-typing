@@ -1,0 +1,99 @@
+{
+  "name": "latex-adapter-for-chinese-typing",
+  "displayName": "LaTeX 中文输入适配",
+  "description": "在中文输入法下输入 LaTeX：将顿号转换为反斜杠，提供命令补全，并补全美元符号定界符。",
+  "version": "0.0.1",
+  "engines": {
+    "vscode": "^1.125.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Other"
+  ],
+  "activationEvents": [
+    "onLanguage:latex",
+    "onLanguage:tex",
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "LaTeX 中文输入适配",
+      "properties": {
+        "latexChineseTyping.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "启用 LaTeX 中文输入行内建议。关闭后不提供任何建议，也不拦截输入。"
+        },
+        "latexChineseTyping.languageIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "latex"
+          ],
+          "description": "允许提供行内建议的 VS Code 文档语言 ID。默认仅 latex；例如可用 tex、markdown。"
+        },
+        "latexChineseTyping.backslashAliases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "、"
+          ],
+          "markdownDescription": "代表一个反斜杠的单个字符。默认 `、`；例如配置为 `[\"／\"]` 也可以。修改后原别名不再生效。"
+        },
+        "latexChineseTyping.dollarAliases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "￥"
+          ],
+          "markdownDescription": "代表一个美元符号的单个字符。默认 `￥`；例如可改为 `[\"¥\"]`。为避免与数学状态检测冲突，不建议把半角 `$` 设为别名。修改后原别名不再生效。"
+        },
+        "latexChineseTyping.extraCommands": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "额外的命令名（建议不带反斜杠，也可带）。它们会排在已知命令之前，例如 `[\"myTheorem\", \"vecnorm\"]`。当前文档中的 `\\newcommand` 等定义也会被自动识别。"
+        },
+        "latexChineseTyping.extraPunctuationAliases": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "markdownDescription": "可选的单个中文标点到任意文本的映射，例如 `{\"，\": \",\"}`。默认关闭（空对象），启用前请确认不会影响正文输入。与反斜杠/美元别名重合的键会被忽略。"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "pretest": "npm run compile && npm run lint",
+    "lint": "eslint src",
+    "test": "vscode-test"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "24.x",
+    "@types/vscode": "1.125.0",
+    "@vscode/test-cli": "^0.0.15",
+    "@vscode/test-electron": "^3.0.0",
+    "eslint": "^10.5.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.61.1"
+  },
+  "overrides": {
+    "diff": "^8.0.4",
+    "serialize-javascript": "^7.0.6"
+  }
+}
