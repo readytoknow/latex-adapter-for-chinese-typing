@@ -116,6 +116,7 @@ suite('VS Code inline completion integration', () => {
 				originalPrefixLength: '、sect'.length,
 				insertedText: item.insertText,
 				cursorOffset: String(item.insertText).length,
+				triggerSuggestions: true,
 			}]);
 		}
 	});
@@ -189,6 +190,94 @@ suite('VS Code inline completion integration', () => {
 		assert.strictEqual(editor.selection.active.character, '\\section'.length);
 	});
 
+	test('provides native snippet completions for section arguments', async function () {
+		this.timeout(15000);
+		const editor = await vscode.window.showTextDocument(
+			await vscode.workspace.openTextDocument({ language: 'latex', content: '\\sect' }),
+		);
+		const position = new vscode.Position(0, '\\sect'.length);
+		const list = await vscode.commands.executeCommand<vscode.CompletionList>(
+			'vscode.executeCompletionItemProvider',
+			editor.document.uri,
+			position,
+		);
+		const sectionItems = list.items.filter((item) => {
+			const label = typeof item.label === 'string' ? item.label : item.label.label;
+			return label.startsWith('\\section');
+		});
+		assert.deepStrictEqual(sectionItems.slice(0, 3).map((item) => item.label), [
+			'\\section{}',
+			'\\section[]{}',
+			'\\section*{}',
+		]);
+		assert.strictEqual((sectionItems[0].insertText as vscode.SnippetString).value, '\\section{$1}');
+		assert.strictEqual((sectionItems[1].insertText as vscode.SnippetString).value, '\\section[$1]{$2}');
+	});
+
+	test('opens the native suggest widget after accepting a command', async function () {
+		this.timeout(25000);
+		try {
+			const editor = await vscode.window.showTextDocument(
+				await vscode.workspace.openTextDocument({ language: 'latex', content: '、sect' }),
+			);
+			assert.strictEqual(await acceptSuggestion(editor, '\\section'), true);
+			await delay(500);
+			await vscode.commands.executeCommand('acceptSelectedSuggestion');
+			assert.strictEqual(
+				await waitUntil(() => editor.document.getText() === '\\section{}', 3000),
+				true,
+				`Expected the native \\section{} snippet; got ${JSON.stringify(editor.document.getText())}`,
+			);
+			assert.strictEqual(editor.selection.active.character, '\\section{'.length);
+		} finally {
+			await vscode.commands.executeCommand('hideSuggestWidget');
+		}
+	});
+
+	test('opens the native suggest widget when triggered directly', async function () {
+		this.timeout(25000);
+		try {
+			const editor = await vscode.window.showTextDocument(
+				await vscode.workspace.openTextDocument({ language: 'latex', content: '\\section' }),
+			);
+			const end = new vscode.Position(0, '\\section'.length);
+			editor.selection = new vscode.Selection(end, end);
+			await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+			await delay(100);
+			await vscode.commands.executeCommand('editor.action.triggerSuggest');
+			await delay(500);
+			await vscode.commands.executeCommand('acceptSelectedSuggestion');
+			assert.strictEqual(
+				await waitUntil(() => editor.document.getText() === '\\section{}', 3000),
+				true,
+				`Expected the directly triggered native \\section{} snippet; got ${JSON.stringify(editor.document.getText())}`,
+			);
+		} finally {
+			await vscode.commands.executeCommand('hideSuggestWidget');
+		}
+	});
+
+	test('offers the optional-argument variant in the native suggest widget', async function () {
+		this.timeout(25000);
+		try {
+			const editor = await vscode.window.showTextDocument(
+				await vscode.workspace.openTextDocument({ language: 'latex', content: '、sect' }),
+			);
+			assert.strictEqual(await acceptSuggestion(editor, '\\section'), true);
+			await delay(500);
+			await vscode.commands.executeCommand('selectNextSuggestion');
+			await vscode.commands.executeCommand('acceptSelectedSuggestion');
+			assert.strictEqual(
+				await waitUntil(() => editor.document.getText() === '\\section[]{}', 3000),
+				true,
+				`Expected the native \\section[]{} snippet; got ${JSON.stringify(editor.document.getText())}`,
+			);
+			assert.strictEqual(editor.selection.active.character, '\\section['.length);
+		} finally {
+			await vscode.commands.executeCommand('hideSuggestWidget');
+		}
+	});
+
 	test('accepts math suggestions and leaves the cursor in the middle', async function () {
 		this.timeout(20000);
 		const inlineEditor = await vscode.window.showTextDocument(
@@ -250,6 +339,7 @@ suite('VS Code inline completion integration', () => {
 				originalPrefixLength: 1,
 				insertedText: expectedText,
 				cursorOffset: 1,
+				triggerSuggestions: false,
 			}]);
 
 			const editor = await vscode.window.showTextDocument(document);

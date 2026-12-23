@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 
 /** Internal command used as the post-accept step of an inline completion. */
 export const APPLY_COMPLETION_COMMAND = 'latexChineseTyping.applyCompletion';
+const TRIGGER_SUGGESTIONS_COMMAND = 'editor.action.triggerSuggest';
 
 export interface ApplyCompletionArguments {
 	readonly uri: string;
@@ -11,6 +12,8 @@ export interface ApplyCompletionArguments {
 	readonly originalPrefixLength: number;
 	readonly insertedText: string;
 	readonly cursorOffset: number;
+	/** Best-effort request to open VS Code's native suggestion widget after applying. */
+	readonly triggerSuggestions: boolean;
 }
 
 function parseArguments(value: unknown): ApplyCompletionArguments | null {
@@ -37,7 +40,8 @@ function parseArguments(value: unknown): ApplyCompletionArguments | null {
 		typeof candidate.cursorOffset !== 'number' ||
 		!Number.isInteger(candidate.cursorOffset) ||
 		candidate.cursorOffset < 0 ||
-		candidate.cursorOffset > candidate.insertedText.length
+		candidate.cursorOffset > candidate.insertedText.length ||
+		typeof candidate.triggerSuggestions !== 'boolean'
 	) {
 		return null;
 	}
@@ -113,6 +117,15 @@ export function registerCompletionFinalizer(): vscode.Disposable {
 
 		const cursor = editor.document.positionAt(originalStart + arguments_.cursorOffset);
 		editor.selection = new vscode.Selection(cursor, cursor);
+		if (arguments_.triggerSuggestions) {
+			try {
+				// This is deliberately best effort: a document without native
+				// candidates should still keep the accepted inline completion.
+				await vscode.commands.executeCommand(TRIGGER_SUGGESTIONS_COMMAND);
+			} catch {
+				// The inline completion itself has already been applied.
+			}
+		}
 		return true;
 	});
 }

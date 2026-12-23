@@ -27,6 +27,8 @@
 
 命令候选来自常用的 LaTeX 命令、当前文档中 `\newcommand` / `\def` 等形式的定义，以及设置 `latexChineseTyping.extraCommands` 中的额外命令。
 
+使用 `Tab` 应用命令建议后，扩展会自动呼出 VS Code 原生的补全候选框。例如输入 `、sect` 并按 `Tab` 得到 `\section` 后，可以在候选框中选择 `\section{}`、`\section[]{}` 或 `\section*{}`，按 `Tab` 或 `Enter` 插入模板并直接定位到参数位置。需要带可选参数的命令（如 `\cite[]{}`、`\includegraphics[]{}`）、多个必填参数（如 `\frac{}{}`）等也提供相应模板。也可以先输入 `\section`，再按 `Ctrl+Space` 手动呼出同一候选框。数学定界符、括号和标点转换不会主动打开这个候选框。
+
 ## 设置
 
 | 设置 | 默认值 | 说明 |

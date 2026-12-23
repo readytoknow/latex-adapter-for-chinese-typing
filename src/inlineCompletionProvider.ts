@@ -68,6 +68,10 @@ function toCommand(
 			originalPrefixLength,
 			insertedText: suggestion.insertText,
 			cursorOffset: suggestion.cursorOffset,
+			// Only a converted command has a command name at the cursor for
+			// the native widget to continue completing. Brackets and math
+			// delimiters must not open the suggestion widget.
+			triggerSuggestions: suggestion.kind === 'command',
 		}],
 	};
 }
